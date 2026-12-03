@@ -291,6 +291,34 @@ export function antigravityUsageEnvironment(
   };
 }
 
+/** Runs `agy usage` with the normal local environment so OS keyring credentials (e.g. macOS Keychain) can be read. */
+export function antigravityKeychainUsageEnvironment(
+  baseEnv: NodeJS.ProcessEnv,
+  caBundlePath: string | undefined,
+) {
+  const environment: NodeJS.ProcessEnv = {};
+  for (const [key, value] of Object.entries(baseEnv)) {
+    const upper = key.toUpperCase();
+    if (
+      !removedEnvironmentKeys.has(upper) &&
+      upper !== "SSH_CONNECTION" &&
+      upper !== "SSH_CLIENT" &&
+      upper !== "SSH_TTY"
+    ) {
+      environment[key] = value;
+    }
+  }
+  return {
+    ...environment,
+    ...(caBundlePath !== undefined &&
+    baseEnv.SSL_CERT_FILE === undefined &&
+    baseEnv.SSL_CERT_DIR === undefined
+      ? { SSL_CERT_FILE: caBundlePath }
+      : {}),
+    AGY_CLI_DISABLE_AUTO_UPDATE: "true",
+  };
+}
+
 class AntigravitySkillLinkError extends Schema.TaggedError<AntigravitySkillLinkError>()(
   "AntigravitySkillLinkError",
   { link: Schema.String, cause: Schema.Defect() },
