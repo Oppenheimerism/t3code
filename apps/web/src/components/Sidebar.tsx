@@ -211,6 +211,7 @@ import {
   resolveAdjacentThreadId,
   resolveSidebarSweepKeys,
   resolveSidebarDropTarget,
+  resolveSidebarFolderDropTarget,
   resolveSidebarDropVerb,
   resolveSidebarThreadSection,
   resolveSidebarReorderableThreadKeys,
@@ -517,7 +518,7 @@ function useSidebarThreads(input: {
     connectedEnvironmentIds,
     optimisticDrop,
     workingShelfEnabled,
-    sortActiveBySend: folderGroups !== null,
+    sortActiveBySend: false,
     clockKey: `${nowMinute}:${snoozeWakeClock}:${inboxReturnsVersion}`,
   });
 
@@ -572,6 +573,7 @@ function useSidebarThreads(input: {
           return {
             group: folder.group,
             collapsed,
+            allThreads: folder.threads,
             threads: listsAll
               ? folder.threads
               : [
@@ -1879,11 +1881,8 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
     };
   };
 
-  // In folder mode thread rows only drag out to the composer; folders reorder as whole groups.
-  const isContextDrag =
-    projectFolders !== null ||
-    dragState?.contextDrag === true ||
-    dragState?.activeSection === "working";
+  // Thread rows drag to reorder within their folder (or to/from Pinned) and drag out to the composer.
+  const isContextDrag = dragState?.contextDrag === true || dragState?.activeSection === "working";
   const dragTargetSection = isContextDrag ? null : (dragState?.targetSection ?? null);
   const finishThreadDrag = (started: boolean) => {
     dragSensorRef.current = null;
@@ -1961,8 +1960,8 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
     return true;
   };
   // useSensor memoizes options identity; fresh options rebuild DndContext and every sortable row.
-  const completeSortOnLostRelease = useStableCallback((activeId: string) =>
-    projectFolderById.has(activeId),
+  const completeSortOnLostRelease = useStableCallback(
+    (activeId: string) => projectFolderById.has(activeId) || projectFolders !== null,
   );
   const pointerSensorOptions = {
     distance: SIDEBAR_DRAG_DISTANCE,
@@ -2212,18 +2211,53 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
     previousShelfExpansionKeyRef.current = shelfExpansionKey;
     listMotionRef.current?.update(listMotionPass.animate && shelvesUnchanged);
   }, [listMotionPass, shelfExpansionKey]);
+  const folderKeyByThreadKey = new Map<string, string>();
+  const folderOrderByKey = new Map<string, readonly string[]>();
+  for (const folder of projectFolders ?? []) {
+    const keys = folder.allThreads.map(threadShellKey);
+    folderOrderByKey.set(folder.group.projectKey, keys);
+    for (const key of keys) folderKeyByThreadKey.set(key, folder.group.projectKey);
+  }
+  const resolveThreadDrop = (activeKey: string, activeSection: SidebarSection, overId: string) => {
+    if (projectFolders === null) {
+      const target = resolveSidebarDropTarget(sidebarListItems, activeKey, overId);
+      if (target === null) return null;
+      return {
+        target,
+        planTarget: target,
+        planActiveOrder: activeKeys,
+        activeTimeOrdered: workingShelfEnabled,
+      };
+    }
+    return resolveSidebarFolderDropTarget({
+      items: sidebarListItems,
+      activeKey,
+      activeSection,
+      overId,
+      folderKeyByThreadKey,
+      folderOrderByKey,
+      activeOrder: activeKeys,
+    });
+  };
   const handleThreadDragOver = (event: DragOverEvent) => {
-    if (projectFolders !== null) return;
-    const target = event.over
-      ? resolveSidebarDropTarget(sidebarListItems, String(event.active.id), String(event.over.id))
-      : null;
+    const activeId = String(event.active.id);
+    if (projectFolderById.has(activeId)) return;
+    const activeSection = sectionByThreadKey.get(activeId);
+    const resolved =
+      event.over && activeSection !== undefined
+        ? resolveThreadDrop(activeId, activeSection, String(event.over.id))
+        : null;
     setDragState((current) =>
-      current === null || current.activeKey !== String(event.active.id)
+      current === null || current.activeKey !== activeId
         ? current
-        : { ...current, targetSection: target?.section ?? null },
+        : { ...current, targetSection: resolved?.target.section ?? null },
     );
   };
-  const sortableIds = sidebarListItems.map(sidebarListItemId);
+  const sortableIds = (
+    projectFolders === null
+      ? sidebarListItems
+      : sidebarListItems.filter((item) => !(item.kind === "thread" && item.section === "active"))
+  ).map(sidebarListItemId);
   // Keep non-drag orders constant to preserve sorting strategy and row identity during streaming.
   const { settledOrder: draggedSettledOrder, activeOrder: draggedActiveOrder } =
     dragState === null
@@ -2256,8 +2290,8 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
     if (source === undefined) return createSidebarCollisionDetection(() => false);
     return createSidebarCollisionDetection(
       (id) => {
-        const target = resolveSidebarDropTarget(sidebarListItems, draggedThreadKey, id);
-        if (target === null) return false;
+        const resolved = resolveThreadDrop(draggedThreadKey, draggedFromSection, id);
+        if (resolved === null) return false;
         return (
           planSidebarThreadDrop({
             activeKey: draggedThreadKey,
@@ -2265,14 +2299,14 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
             activePinned: source.pinnedAt != null,
             activeSettled: source.settledOverride === "settled",
             supportsSettlement: serverConfigs.has(source.environmentId),
-            target,
+            target: resolved.planTarget,
             pinnedOrder: pinnedKeys,
             pinnedKeysById,
             reorderableKeys: draggableThreadKeys,
-            activeOrder: activeKeys,
+            activeOrder: resolved.planActiveOrder,
             activeKeysById,
             activeReorderableKeys: activeReorderableThreadKeys,
-            activeTimeOrdered: workingShelfEnabled,
+            activeTimeOrdered: resolved.activeTimeOrdered,
           }).kind !== "none"
         );
       },
@@ -2284,7 +2318,18 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
   })();
   const dndCollisionDetection: CollisionDetection = (args) => {
     const source = projectFolderById.get(String(args.active.id));
-    if (source === undefined) return threadCollisionDetection(args);
+    if (source === undefined) {
+      return threadCollisionDetection(
+        projectFolders === null
+          ? args
+          : {
+              ...args,
+              droppableContainers: args.droppableContainers.filter(
+                ({ id }) => !projectFolderById.has(String(id)),
+              ),
+            },
+      );
+    }
     // A sortable target keeps the dragged folder translated even in a gap.
     const stayOnSource = [{ id: args.active.id }];
     if (!args.pointerCoordinates || !pointerInsideSidebarViewport(args.pointerCoordinates)) {
@@ -2299,10 +2344,11 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
     return collisions.length === 0 ? stayOnSource : collisions;
   };
   const handleSidebarDragEnd = (event: DragEndEvent) => {
-    if (projectFolders !== null) {
+    const activeKey = String(event.active.id);
+    if (projectFolderById.has(activeKey)) {
       const point = projectReleasePointRef.current;
       projectReleasePointRef.current = null;
-      const source = projectFolderById.get(String(event.active.id));
+      const source = projectFolderById.get(activeKey);
       if (!point || !source) return;
       const folders = threadListRef.current?.querySelectorAll<HTMLElement>(
         ":scope > [data-sidebar-folder-group]",
@@ -2323,14 +2369,14 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
       moveProjectFolder(source, target);
       return;
     }
-    const activeKey = String(event.active.id);
     const activeSection = sectionByThreadKey.get(activeKey);
-    const target =
-      event.over === null
+    const resolved =
+      event.over === null || activeSection === undefined
         ? null
-        : resolveSidebarDropTarget(sidebarListItems, activeKey, String(event.over.id));
+        : resolveThreadDrop(activeKey, activeSection, String(event.over.id));
     const activeThread = threadByKey.get(activeKey);
-    if (activeSection === undefined || target === null || activeThread === undefined) return;
+    if (activeSection === undefined || resolved === null || activeThread === undefined) return;
+    const { target, planTarget, planActiveOrder, activeTimeOrdered } = resolved;
     const threadRef = scopeThreadRef(activeThread.environmentId, activeThread.id);
     const plan = planSidebarThreadDrop({
       activeKey,
@@ -2338,14 +2384,14 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
       activePinned: activeThread.pinnedAt != null,
       activeSettled: activeThread.settledOverride === "settled",
       supportsSettlement: serverConfigs.has(activeThread.environmentId),
-      target,
+      target: planTarget,
       pinnedOrder: pinnedKeys,
       pinnedKeysById,
       reorderableKeys: draggableThreadKeys,
-      activeOrder: activeKeys,
+      activeOrder: planActiveOrder,
       activeKeysById,
       activeReorderableKeys: activeReorderableThreadKeys,
-      activeTimeOrdered: workingShelfEnabled,
+      activeTimeOrdered,
     });
     if (plan.kind === "none") return;
     if (plan.kind === "settle" && settlingThreadKeysRef.current.has(activeKey)) return;
@@ -2376,7 +2422,12 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
         plan.kind === "pin" ||
         plan.kind === "settle" ||
         (plan.kind === "move-active" && plan.unsnooze),
-      order: plan.kind === "settle" ? null : plan.order,
+      order:
+        plan.kind === "settle"
+          ? null
+          : plan.kind === "move-active" && plan.order !== null
+            ? target.activeOrder
+            : plan.order,
       // Stored keys, not sort keys: an unpinned row gaining its implied key is not a foreign write.
       keysAtDrop:
         target.section === "active"
@@ -3886,9 +3937,14 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                                   onNewThread={startThreadInProjectFolder}
                                   onContextMenu={handleProjectFolderContextMenu}
                                 >
-                                  {folder.threads.map((thread) =>
-                                    renderThreadRow(thread, "active", folderRow),
-                                  )}
+                                  <SortableContext
+                                    items={folder.threads.map(threadShellKey)}
+                                    strategy={verticalListSortingStrategy}
+                                  >
+                                    {folder.threads.map((thread) =>
+                                      renderThreadRow(thread, "active", folderRow),
+                                    )}
+                                  </SortableContext>
                                   {showMore || folder.canShowLess ? (
                                     <li
                                       key={`project-folder-more:${folder.group.projectKey}`}

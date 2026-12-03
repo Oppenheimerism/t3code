@@ -27,6 +27,7 @@ import {
   shouldRecedeSidebarThread,
   sortInboxThreadsByReturn,
   resolveSidebarDropTarget,
+  resolveSidebarFolderDropTarget,
   planSidebarThreadDrop,
   resolveSidebarReorderableThreadKeys,
   sortPinnedThreadsForSidebar,
@@ -1950,5 +1951,85 @@ describe("filterSidebarV2VisibleThreads", () => {
     expect(
       filterSidebarV2VisibleThreads([left, archived], null, new Set()).map((entry) => entry.id),
     ).toEqual(["thread-left"]);
+  });
+});
+
+describe("resolveSidebarFolderDropTarget", () => {
+  const items = [
+    { kind: "marker", marker: "pinned-header" },
+    { kind: "thread", key: "p1", section: "pinned" },
+    { kind: "marker", marker: "pinned-divider" },
+    { kind: "marker", marker: "active-placeholder" },
+    { kind: "thread", key: "a1", section: "active" },
+    { kind: "thread", key: "b1", section: "active" },
+    { kind: "thread", key: "a2", section: "active" },
+    { kind: "marker", marker: "settled-header" },
+  ] as const;
+  const folderKeyByThreadKey = new Map([
+    ["a1", "folder-a"],
+    ["a2", "folder-a"],
+    ["b1", "folder-b"],
+  ]);
+  const folderOrderByKey = new Map<string, readonly string[]>([
+    ["folder-a", ["a1", "a2"]],
+    ["folder-b", ["b1"]],
+  ]);
+  const activeOrder = ["a1", "b1", "a2"];
+
+  it("reorders threads within the same project folder and merges back into activeOrder", () => {
+    const resolved = resolveSidebarFolderDropTarget({
+      items,
+      activeKey: "a2",
+      activeSection: "active",
+      overId: "a1",
+      folderKeyByThreadKey,
+      folderOrderByKey,
+      activeOrder,
+    });
+    expect(resolved).toEqual({
+      target: { section: "active", pinnedOrder: ["p1"], activeOrder: ["a2", "b1", "a1"] },
+      planTarget: { section: "active", pinnedOrder: ["p1"], activeOrder: ["a2", "a1"] },
+      planActiveOrder: ["a1", "a2"],
+      activeTimeOrdered: false,
+    });
+  });
+
+  it("rejects dropping an active thread onto another project folder's thread", () => {
+    const resolved = resolveSidebarFolderDropTarget({
+      items,
+      activeKey: "a2",
+      activeSection: "active",
+      overId: "b1",
+      folderKeyByThreadKey,
+      folderOrderByKey,
+      activeOrder,
+    });
+    expect(resolved).toBeNull();
+  });
+
+  it("allows dragging a folder thread into pinned and unpinning a pinned thread into folders", () => {
+    const pinResolved = resolveSidebarFolderDropTarget({
+      items,
+      activeKey: "a2",
+      activeSection: "active",
+      overId: "p1",
+      folderKeyByThreadKey,
+      folderOrderByKey,
+      activeOrder,
+    });
+    expect(pinResolved?.target.section).toBe("pinned");
+    expect(pinResolved?.target.pinnedOrder).toEqual(["a2", "p1"]);
+
+    const unpinResolved = resolveSidebarFolderDropTarget({
+      items,
+      activeKey: "p1",
+      activeSection: "pinned",
+      overId: "a1",
+      folderKeyByThreadKey,
+      folderOrderByKey,
+      activeOrder,
+    });
+    expect(unpinResolved?.target.section).toBe("active");
+    expect(unpinResolved?.activeTimeOrdered).toBe(true);
   });
 });

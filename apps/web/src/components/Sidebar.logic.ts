@@ -287,6 +287,80 @@ export function resolveSidebarDropTarget(
   return { section, pinnedOrder, activeOrder };
 }
 
+export function resolveSidebarFolderDropTarget(input: {
+  readonly items: readonly SidebarListItem[];
+  readonly activeKey: string;
+  readonly activeSection: SidebarSection;
+  readonly overId: string;
+  readonly folderKeyByThreadKey: ReadonlyMap<string, string>;
+  readonly folderOrderByKey: ReadonlyMap<string, readonly string[]>;
+  readonly activeOrder: readonly string[];
+}): {
+  readonly target: SidebarDropTarget;
+  readonly planTarget: SidebarDropTarget;
+  readonly planActiveOrder: readonly string[];
+  readonly activeTimeOrdered: boolean;
+} | null {
+  const target = resolveSidebarDropTarget(input.items, input.activeKey, input.overId);
+  if (target === null) return null;
+
+  if (target.section === "active") {
+    if (input.activeSection === "active") {
+      const sourceFolder = input.folderKeyByThreadKey.get(input.activeKey);
+      const targetFolder = input.folderKeyByThreadKey.get(input.overId);
+      if (sourceFolder === undefined || targetFolder !== sourceFolder) return null;
+      const folderOrder = input.folderOrderByKey.get(sourceFolder);
+      if (folderOrder === undefined) return null;
+      const fromIndex = folderOrder.indexOf(input.activeKey);
+      const toIndex = folderOrder.indexOf(input.overId);
+      if (fromIndex === -1 || toIndex === -1) return null;
+      const nextFolderOrder = [...folderOrder];
+      nextFolderOrder.splice(fromIndex, 1);
+      nextFolderOrder.splice(toIndex, 0, input.activeKey);
+      const folderSet = new Set(folderOrder);
+      let nextIndex = 0;
+      const mergedActiveOrder = input.activeOrder.map((key) =>
+        folderSet.has(key) ? nextFolderOrder[nextIndex++]! : key,
+      );
+      return {
+        target: {
+          section: "active",
+          pinnedOrder: target.pinnedOrder,
+          activeOrder: mergedActiveOrder,
+        },
+        planTarget: {
+          section: "active",
+          pinnedOrder: target.pinnedOrder,
+          activeOrder: nextFolderOrder,
+        },
+        planActiveOrder: folderOrder,
+        activeTimeOrdered: false,
+      };
+    }
+    return {
+      target: {
+        section: "active",
+        pinnedOrder: target.pinnedOrder,
+        activeOrder: input.activeOrder,
+      },
+      planTarget: {
+        section: "active",
+        pinnedOrder: target.pinnedOrder,
+        activeOrder: input.activeOrder,
+      },
+      planActiveOrder: input.activeOrder,
+      activeTimeOrdered: true,
+    };
+  }
+
+  return {
+    target,
+    planTarget: target,
+    planActiveOrder: input.activeOrder,
+    activeTimeOrdered: false,
+  };
+}
+
 type SidebarThreadDropPlan =
   | { readonly kind: "none" }
   | {
