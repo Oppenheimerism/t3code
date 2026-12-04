@@ -49,6 +49,7 @@ import {
   CircleDashedIcon,
   CircleDotDashedIcon,
   ClockIcon,
+  EllipsisIcon,
   FolderGit2Icon,
   GitBranchIcon,
   MessageCircleQuestionIcon,
@@ -1027,6 +1028,12 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
     event.preventDefault();
     onContextMenu(threadRef, { x: event.clientX, y: event.clientY }, contextMenuSourceOf(event));
   };
+  const handleMoreActionsClick = (event: ReactMouseEvent<HTMLButtonElement>) => {
+    event.preventDefault();
+    event.stopPropagation();
+    const rect = event.currentTarget.getBoundingClientRect();
+    onContextMenu(threadRef, { x: rect.left, y: rect.bottom + 4 }, contextMenuSourceOf(event));
+  };
   const handleKeyDown = (event: ReactKeyboardEvent) => {
     if (event.target !== event.currentTarget) return;
     if (
@@ -1947,6 +1954,25 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
                         <CheckIcon className="size-3" />
                       </SharedTooltipTrigger>
                     ) : null}
+                    <SharedTooltipTrigger
+                      side="right"
+                      render={
+                        <button
+                          type="button"
+                          aria-label={gt`Thread options`}
+                          onClick={handleMoreActionsClick}
+                          onPointerDown={handleActionPointerDown}
+                          className="inline-flex cursor-pointer items-center rounded-md bg-transparent px-1.5 text-xs text-muted-foreground hover:bg-sidebar-row-hover hover:text-foreground"
+                        />
+                      }
+                      label={
+                        <>
+                          <T>Thread options</T>
+                        </>
+                      }
+                    >
+                      <EllipsisIcon className="size-3.5" />
+                    </SharedTooltipTrigger>
                   </span>
                 )}
                 {jumpHintLabel ? <JumpHintBadge label={jumpHintLabel} /> : null}
@@ -2115,6 +2141,25 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
                         <T>Settle</T>
                       </SharedTooltipTrigger>
                     ) : null}
+                    <SharedTooltipTrigger
+                      side="right"
+                      render={
+                        <button
+                          type="button"
+                          aria-label={gt`Thread options`}
+                          onClick={handleMoreActionsClick}
+                          onPointerDown={handleActionPointerDown}
+                          className="-mr-1 inline-flex cursor-pointer items-center rounded-md bg-transparent px-1.5 text-xs text-muted-foreground hover:bg-sidebar-row-hover hover:text-foreground"
+                        />
+                      }
+                      label={
+                        <>
+                          <T>Thread options</T>
+                        </>
+                      }
+                    >
+                      <EllipsisIcon className="size-3.5" />
+                    </SharedTooltipTrigger>
                   </span>
                 ) : null}
                 {jumpHintLabel ? <JumpHintBadge label={jumpHintLabel} /> : null}
