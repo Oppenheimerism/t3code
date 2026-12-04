@@ -2253,11 +2253,11 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
         : { ...current, targetSection: resolved?.target.section ?? null },
     );
   };
-  const sortableIds = (
+  const outerItems =
     projectFolders === null
       ? sidebarListItems
-      : sidebarListItems.filter((item) => !(item.kind === "thread" && item.section === "active"))
-  ).map(sidebarListItemId);
+      : sidebarListItems.filter((item) => !(item.kind === "thread" && item.section === "active"));
+  const sortableIds = outerItems.map(sidebarListItemId);
   // Keep non-drag orders constant to preserve sorting strategy and row identity during streaming.
   const { settledOrder: draggedSettledOrder, activeOrder: draggedActiveOrder } =
     dragState === null
@@ -2269,17 +2269,33 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
           activeThreads,
           workingShelfEnabled,
         });
-  const sidebarSortingStrategy = createSidebarSortingStrategy({
-    items: sidebarListItems,
-    enabled: !isContextDrag,
-    boundaryLabelHeight: SIDEBAR_DRAG_LABEL_HEIGHT,
-    settledOrder: draggedSettledOrder,
-    ...(draggedActiveOrder === undefined ? {} : { activeOrder: draggedActiveOrder }),
-    settledExpanded: settledShelfExpanded,
-    settledVisibleCount,
-    routeThreadKey: routeRowThreadKey,
-    snoozedThreadCount: snoozedThreads.length,
-  });
+  const sidebarSortingStrategy =
+    projectFolders !== null
+      ? (args: Parameters<typeof verticalListSortingStrategy>[0]) => {
+          if (isContextDrag) return { x: 0, y: 0, scaleX: 1, scaleY: 1 };
+          const activeItem = outerItems[args.activeIndex];
+          const currentItem = outerItems[args.index];
+          if (
+            activeItem?.kind !== "thread" ||
+            activeItem.section !== "pinned" ||
+            currentItem?.kind !== "thread" ||
+            currentItem.section !== "pinned"
+          ) {
+            return { x: 0, y: 0, scaleX: 1, scaleY: 1 };
+          }
+          return verticalListSortingStrategy(args);
+        }
+      : createSidebarSortingStrategy({
+          items: sidebarListItems,
+          enabled: !isContextDrag,
+          boundaryLabelHeight: SIDEBAR_DRAG_LABEL_HEIGHT,
+          settledOrder: draggedSettledOrder,
+          ...(draggedActiveOrder === undefined ? {} : { activeOrder: draggedActiveOrder }),
+          settledExpanded: settledShelfExpanded,
+          settledVisibleCount,
+          routeThreadKey: routeRowThreadKey,
+          snoozedThreadCount: snoozedThreads.length,
+        });
   const draggedThreadKey = dragState?.activeKey;
   const draggedFromSection = dragState?.activeSection;
   const dragActivationY = dragState?.activationY;
@@ -3992,7 +4008,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                               key="pinned-header"
                               marker="pinned-header"
                               label={gt({ context: "sidebar section" })`Pinned`}
-                              visible={from !== null}
+                              visible={from !== null && projectFolders === null}
                               isDropTarget={dragTargetSection === "pinned"}
                             />,
                           );
@@ -4003,7 +4019,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                               key="pinned-divider"
                               marker="pinned-divider"
                               label={gt({ context: "sidebar section" })`Active`}
-                              visible={from !== null}
+                              visible={from !== null && projectFolders === null}
                               isDropTarget={dragTargetSection === "active"}
                             />,
                           );
@@ -4066,7 +4082,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                               )}
                               label={gt({ context: "sidebar section" })`Settled`}
                               count={settledCount}
-                              dragging={from !== null}
+                              dragging={from !== null && projectFolders === null}
                               isDropTarget={dragTargetSection === "settled"}
                               toggle={{
                                 expanded: settledShelfExpanded,
@@ -4083,6 +4099,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                               label={gt({ context: "sidebar section" })`Settled`}
                               showHint={
                                 from !== null &&
+                                projectFolders === null &&
                                 (renderedSettledThreads.length === 0 ||
                                   (from === "settled" &&
                                     renderedSettledThreads.length === 1 &&
