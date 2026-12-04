@@ -410,6 +410,12 @@ export const SETTINGS_SEARCH_ITEMS = [
     ],
   },
   {
+    id: "in-app-context-menu",
+    title: msg("In-app context menu"),
+    to: "/settings/appearance",
+    searchTerms: [msg("right click native menu custom themed desktop popup")],
+  },
+  {
     id: "effort-display",
     title: msg("Effort display"),
     to: "/settings/appearance",

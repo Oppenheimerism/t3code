@@ -531,6 +531,34 @@ export function AppearanceSettingsPanel() {
               />
             }
           />
+          {typeof window !== "undefined" && window.desktopBridge ? (
+            <SettingsRow
+              {...searchableSetting("in-app-context-menu")}
+              description={gt`Use T3 Code's themed in-app context menu instead of the native OS menu.`}
+              resetAction={
+                settings.inAppContextMenuEnabled !==
+                DEFAULT_UNIFIED_SETTINGS.inAppContextMenuEnabled ? (
+                  <SettingResetButton
+                    ariaLabel={gt`Reset context menu style to default`}
+                    onClick={() =>
+                      updateSettings({
+                        inAppContextMenuEnabled: DEFAULT_UNIFIED_SETTINGS.inAppContextMenuEnabled,
+                      })
+                    }
+                  />
+                ) : null
+              }
+              control={
+                <Switch
+                  checked={settings.inAppContextMenuEnabled}
+                  onCheckedChange={(checked) =>
+                    updateSettings({ inAppContextMenuEnabled: Boolean(checked) })
+                  }
+                  aria-label={gt`Use in-app context menu`}
+                />
+              }
+            />
+          ) : null}
         </AdvancedSettings>
       </SettingsSection>
 

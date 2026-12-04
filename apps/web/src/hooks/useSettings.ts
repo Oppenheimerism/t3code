@@ -31,7 +31,7 @@ import {
   splitSharedServerPatch,
   supportsSharedSettingsSync,
 } from "@t3tools/client-runtime/state/shared-settings";
-import { ensureLocalApi } from "~/localApi";
+import { ensureLocalApi, setPreferInAppContextMenu } from "~/localApi";
 import { subscribeBrowserClientSettingsWrites } from "~/clientPersistenceStorage";
 import {
   getThemeDefinition,
@@ -99,6 +99,7 @@ function getClientSettingsSnapshot(): ClientSettings {
 
 function replaceClientSettingsSnapshot(settings: ClientSettings): void {
   clientSettingsSnapshot = settings;
+  setPreferInAppContextMenu(settings.inAppContextMenuEnabled);
   emitClientSettingsChange();
 }
 
