@@ -17,6 +17,8 @@ class FakeDomEvent {
   preventDefault() {
     this.defaultPrevented = true;
   }
+
+  stopPropagation() {}
 }
 
 class FakeElement {
@@ -74,6 +76,11 @@ class FakeElement {
       listener(event);
     }
     return true;
+  }
+
+  click() {
+    if (this.disabled) return;
+    this.dispatchEvent(new FakeDomEvent("click"));
   }
 
   focus() {
@@ -177,6 +184,13 @@ class FakeDocument {
   querySelectorAll(tagName: string) {
     return this.body.querySelectorAll(tagName);
   }
+
+  dispatchEvent(event: FakeDomEvent) {
+    for (const listener of (this.listeners.get(event.type) ?? []).slice()) {
+      listener(event);
+    }
+    return true;
+  }
 }
 
 function findButton(label: string): FakeElement | undefined {
@@ -273,5 +287,31 @@ describe("showContextMenuFallback", () => {
 
     expect(button?.textContent).toBe("In 1 hour3:00 PM");
     expect(button?.attributes.get("aria-label")).toBe("In 1 hour, 3:00 PM");
+  });
+
+  it("renders shortcut hints and activates matching enabled items on single-key press", async () => {
+    const selectionPromise = showContextMenuFallback([
+      { id: "pin", label: "Pin thread", shortcut: "p" },
+      { id: "rename", label: "Rename thread", shortcut: "r", disabled: true },
+    ]);
+    const pinButton = findButton("Pin thread");
+    expect(pinButton?.attributes.get("aria-keyshortcuts")).toBe("p");
+    expect(pinButton?.dataset.contextMenuShortcut).toBe("p");
+    expect(pinButton?.textContent).toBe("Pin threadP");
+
+    const fakeDoc = document as unknown as FakeDocument;
+    const ignoredDisabled = new KeyboardEvent("keydown", { key: "r" });
+    fakeDoc.dispatchEvent(ignoredDisabled);
+    expect(ignoredDisabled.defaultPrevented).toBe(false);
+
+    const ignoredUnknown = new KeyboardEvent("keydown", { key: "z" });
+    fakeDoc.dispatchEvent(ignoredUnknown);
+    expect(ignoredUnknown.defaultPrevented).toBe(false);
+
+    const triggerPin = new KeyboardEvent("keydown", { key: "p" });
+    fakeDoc.dispatchEvent(triggerPin);
+    expect(triggerPin.defaultPrevented).toBe(true);
+
+    await expect(selectionPromise).resolves.toBe("pin");
   });
 });

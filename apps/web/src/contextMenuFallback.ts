@@ -350,8 +350,17 @@ export function showContextMenuFallback<T extends string>(
           // Tab closes the menu and continues from the element that opened it.
           cleanup(null);
           return;
-        default:
-          return;
+        default: {
+          if (event.repeat || event.key.length !== 1) return;
+          const pressedKey = event.key.toLowerCase();
+          const shortcutButton = buttons.find(
+            (button) => button.dataset.contextMenuShortcut === pressedKey,
+          );
+          if (!shortcutButton) return;
+          canDismissFromPointer = true;
+          shortcutButton.click();
+          break;
+        }
       }
       event.preventDefault();
       event.stopPropagation();
@@ -510,6 +519,23 @@ export function showContextMenuFallback<T extends string>(
             "margin-inline-start:auto;flex-shrink:0;padding-inline-start:1rem;color:var(--contrast-muted-foreground);font-size:0.75rem;";
           detail.textContent = item.detail;
           button.appendChild(detail);
+        }
+
+        const normalizedShortcut = !hasChildren ? item.shortcut?.trim().toLowerCase() : undefined;
+        if (normalizedShortcut && normalizedShortcut.length === 1) {
+          button.dataset.contextMenuShortcut = normalizedShortcut;
+          button.setAttribute("aria-keyshortcuts", normalizedShortcut);
+          const shortcutEl = document.createElement("kbd");
+          shortcutEl.className = item.detail
+            ? "shrink-0 ps-2 font-sans text-muted-foreground/70 text-xs uppercase"
+            : "ms-auto shrink-0 ps-4 font-sans text-muted-foreground/70 text-xs uppercase";
+          shortcutEl.style.cssText = item.detail
+            ? "flex-shrink:0;padding-inline-start:0.5rem;color:var(--contrast-muted-foreground);opacity:0.7;font-family:var(--font-sans,system-ui,sans-serif);font-size:0.75rem;text-transform:uppercase;"
+            : "margin-inline-start:auto;flex-shrink:0;padding-inline-start:1rem;color:var(--contrast-muted-foreground);opacity:0.7;font-family:var(--font-sans,system-ui,sans-serif);font-size:0.75rem;text-transform:uppercase;";
+          shortcutEl.setAttribute("aria-hidden", "true");
+          shortcutEl.dataset.contextMenuShortcutHint = normalizedShortcut;
+          shortcutEl.textContent = normalizedShortcut.toUpperCase();
+          button.appendChild(shortcutEl);
         }
 
         if (hasChildren) {

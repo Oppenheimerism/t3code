@@ -190,8 +190,18 @@ export function buildThreadActionMenuItems(
     ...(state.supports.pinning
       ? [
           state.isPinned
-            ? { id: "unpin" as const, label: resolve(msg("Unpin thread")), icon: "pin-off" }
-            : { id: "pin" as const, label: resolve(msg("Pin thread")), icon: "pin" },
+            ? {
+                id: "unpin" as const,
+                label: resolve(msg("Unpin thread")),
+                icon: "pin-off",
+                shortcut: "p",
+              }
+            : {
+                id: "pin" as const,
+                label: resolve(msg("Pin thread")),
+                icon: "pin",
+                shortcut: "p",
+              },
         ]
       : []),
     ...(state.supports.settlement
@@ -201,8 +211,14 @@ export function buildThreadActionMenuItems(
                 id: "unsettle" as const,
                 label: resolve(msg("Un-settle thread")),
                 icon: "circle-check",
+                shortcut: "s",
               }
-            : { id: "settle" as const, label: resolve(msg("Settle thread")), icon: "circle-check" },
+            : {
+                id: "settle" as const,
+                label: resolve(msg("Settle thread")),
+                icon: "circle-check",
+                shortcut: "s",
+              },
         ]
       : []),
     ...(state.supports.snooze
@@ -233,6 +249,7 @@ export function buildThreadActionMenuItems(
       id: "rename",
       label: resolve(msg("Rename thread")),
       icon: "pencil",
+      shortcut: "r",
       disabled: state.canRename === false,
       separatorBefore: true,
     },
@@ -249,7 +266,14 @@ export function buildThreadActionMenuItems(
         ]
       : []),
     ...(state.hasCompletedRun && !state.isRunning
-      ? [{ id: "mark-unread" as const, label: resolve(msg("Mark unread")), icon: "mail-open" }]
+      ? [
+          {
+            id: "mark-unread" as const,
+            label: resolve(msg("Mark unread")),
+            icon: "mail-open",
+            shortcut: "u",
+          },
+        ]
       : []),
     ...(state.canShareWithGuest
       ? [{ id: "share-guest" as const, label: resolve(msg("Share with guest")), icon: "user-plus" }]
@@ -358,6 +382,7 @@ export function buildThreadActionMenuItems(
       label: resolve(msg({ context: "verb, delete the thread" })`Delete`),
       destructive: true,
       icon: "trash",
+      shortcut: "d",
     },
   ];
   return state.canOperate

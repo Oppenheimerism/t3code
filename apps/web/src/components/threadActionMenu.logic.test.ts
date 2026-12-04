@@ -90,4 +90,26 @@ describe("buildThreadActionMenuItems", () => {
     const items = buildThreadActionMenuItems({ ...baseState, canRename: false });
     expect(items.filter((item) => item.disabled).map((item) => item.id)).toEqual(["rename"]);
   });
+
+  it("assigns single-key shortcuts to primary thread actions", () => {
+    const items = buildThreadActionMenuItems(baseState);
+    const shortcuts = Object.fromEntries(
+      items.filter((item) => item.shortcut).map((item) => [item.id, item.shortcut]),
+    );
+    expect(shortcuts).toEqual({
+      pin: "p",
+      settle: "s",
+      rename: "r",
+      "mark-unread": "u",
+      delete: "d",
+    });
+
+    const reversed = buildThreadActionMenuItems({
+      ...baseState,
+      isPinned: true,
+      isSettled: true,
+    });
+    expect(reversed.find((item) => item.id === "unpin")?.shortcut).toBe("p");
+    expect(reversed.find((item) => item.id === "unsettle")?.shortcut).toBe("s");
+  });
 });
