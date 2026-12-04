@@ -93,6 +93,8 @@ function antigravityUsageOutputToLimits(
         Option.isSome(reset) && DateTime.toEpochMillis(reset.value) > 0
           ? DateTime.formatIso(reset.value)
           : undefined;
+      // Hide untouched 3p (Claude/GPT) buckets so Antigravity usage stays focused on Gemini unless 3p is actually used.
+      if (bucket.id.startsWith("3p-") && fraction >= 1 && resetsAt === undefined) continue;
       windows.push({
         id: bucket.id,
         kind: window?.kind ?? "other",
